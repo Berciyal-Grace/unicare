@@ -36,187 +36,393 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .card{border-radius:16px;box-shadow:0 8px 24px rgba(44,140,134,.10);transition:transform .2s,box-shadow .2s}.card:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(44,140,134,.18)}button{transition:transform .15s,filter .15s}button:hover{filter:brightness(1.07);transform:translateY(-1px)}button:active{transform:scale(.97)}.ringw{position:relative;width:130px;height:130px;margin:0 auto}.ringw .big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px}.qk{display:flex;gap:6px;flex-wrap:wrap}.qk button{margin:0 0 8px;padding:5px 12px;border-radius:99px;font-size:14px}.m{animation:pop .25s;white-space:pre-line}@keyframes pop{from{opacity:0;transform:translateY(6px)}}.rec{transition:transform .2s}.rec:hover{transform:translateX(4px)}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:8px;max-width:90%;display:none;z-index:9}
 .note{font-size:13px;color:var(--mute)}
-</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2c8c86"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"></head><body>
-<header><h1>UniCare</h1><span id="who">Consent-based unified health records</span><button class="alt" id="out" style="display:none;margin:0">Log out</button></header>
-<main id="app"></main><div id="toast" role="status"></div>
-<script>
-var KEY='unicare-v2',S=null,db=null,tab='p';
-var HOSP=['City Care Hospital','Adyar Family Clinic','Sunrise Diagnostics','Kauvery Hospital'],SPEC=['General Medicine','Cardiology','Diabetology','Neurology','Pediatrics'];
-function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function today(){return new Date().toISOString().slice(0,10)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
-function seed(){return{log:[],docs:{},sec:{},p:{'UC-100001':{id:'UC-100001',name:'Priya Raman',age:62,dob:'1964-03-12',idt:'Aadhaar',id4:'0000',idh:'demo',salt:'',ph:'',cs:'',bg:'B+',al:'Penicillin',ec:'Arun Raman (son), +91 90000 00000',steps:{},notes:[],nextVisit:'',recs:[
-{d:'2026-08-02',h:'Adyar Family Clinic',doc:'Dr. S. Kumar',sp:'General Medicine',dx:'Type 2 diabetes, routine review',nt:'HbA1c 7.4. Advised diet control and daily walking.',meds:['Metformin 500mg - 1-0-1 after food']},
-{d:'2026-10-19',h:'City Care Hospital',doc:'Dr. A. Meena',sp:'Cardiology',dx:'Mild hypertension',nt:'BP 148/92. Reduce salt. Review in 3 months.',meds:['Amlodipine 5mg - 1-0-0 morning','Metformin 500mg - 1-0-1 after food']},
-{d:'2026-11-27',h:'Sunrise Diagnostics',doc:'Lab team',sp:'Lab',dx:'Blood panel',nt:'Fasting sugar 138 mg/dL. Cholesterol 214 mg/dL. Creatinine normal.',meds:[]}]}}}}
-try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!db||!db.p)db=seed();
-function log(a){db.log.unshift({t:new Date().toLocaleString(),who:S.label,role:S.role,a:a});save()}
-function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.k);toast.k=setTimeout(function(){t.style.display='none'},4000)}
-function $(i){return document.getElementById(i)}
-function setHead(){$('who').textContent=S?S.label+' ('+S.role+')':'Consent-based unified health records';$('out').style.display=S?'':'none'}
-$('out').onclick=function(){log('Logged out');S=null;setHead();draw()};
-function login(){
- var h='<div class="tabs"><button class="'+(tab=='p'?'':'alt')+'" onclick="tab=\'p\';draw()">Patient</button><button class="'+(tab=='d'?'':'alt')+'" onclick="tab=\'d\';draw()">Doctor</button><button class="'+(tab=='f'?'':'alt')+'" onclick="tab=\'f\';draw()">Family</button></div><div class="grid">';
- if(tab=='p')h+='<div class="card"><h2>Patient login</h2><label for="pid">Patient ID</label><input id="pid" value="UC-1024"><label for="ppin">4-digit PIN</label><input id="ppin" type="password" value="1234"><button onclick="pLogin()">Log in</button><p class="note">Demo patient: UC-1024, PIN 1234.</p></div><div class="card"><h2>Create your patient ID</h2><label for="rn">Full name</label><input id="rn"><label for="ra">Age</label><input id="ra" type="number" min="0" max="120"><label for="rp">Choose a 4-digit PIN</label><input id="rp" type="password" maxlength="4"><button onclick="reg()">Create ID</button></div>';
- else if(tab=='f')h+=famForm();else h+='<div class="card"><h2>Doctor login</h2><label for="di">Doctor ID (format TN-12345)</label><input id="di" value="TN-48213"><label for="dn">Doctor name</label><input id="dn" value="Dr. R. Iyer"><label for="dh">Hospital</label><select id="dh">'+HOSP.map(function(x){return'<option>'+x+'</option>'}).join('')+'</select><label for="ds">Specialization</label><select id="ds">'+SPEC.map(function(x){return'<option>'+x+'</option>'}).join('')+'</select><button onclick="dLogin()">Log in</button><p class="note">Prototype check: ID format only. A real build verifies against the medical council registry.</p></div>';
- $('app').innerHTML=h+'</div>'}
-function pLogin(){var p=db.p[$('pid').value.trim().toUpperCase()];if(!p||p.pin!==$('ppin').value){toast('ID or PIN is incorrect. Check both and try again.');return}
- S={role:'patient',id:p.id,label:p.name};log('Logged in');setHead();draw()}
-function reg(){var n=$('rn').value.trim(),a=+$('ra').value,pin=$('rp').value;if(!n||!a||!/^\d{4}$/.test(pin)){toast('Enter your name, age and a 4-digit PIN.');return}
- var id='UC-'+(1100+Object.keys(db.p).length+Math.floor(Math.random()*80));db.p[id]={id:id,name:n,age:a,pin:pin,steps:{},notes:[],nextVisit:'',recs:[]};save();
- S={role:'patient',id:id,label:n};log('Created patient ID '+id);setHead();toast('Your patient ID is '+id+'. Give it to any hospital to store your records.');draw()}
-function dLogin(){var i=$('di').value.trim().toUpperCase();if(!/^[A-Z]{2}-\d{4,6}$/.test(i)){toast('Doctor ID must look like TN-12345.');return}
- S={role:'doctor',id:i,label:$('dn').value.trim()||i,hosp:$('dh').value,spec:$('ds').value,view:null};log('Logged in at '+S.hosp+' ('+S.spec+')');setHead();draw()}
-function recHTML(r,mine){return'<div class="rec'+(mine?'':' other')+'"><div><b>'+esc(r.dx)+'</b> <span class="pill lock">Read-only</span></div><div class="meta">'+esc(r.d)+' - '+esc(r.h)+' - '+esc(r.doc)+' ('+esc(r.sp)+')</div><div>'+esc(r.nt)+'</div>'+(r.meds.length?'<div class="meta">Medicines: '+r.meds.map(esc).join('; ')+'</div>':'')+'</div>'}
-function meds(p){var m={};p.recs.forEach(function(r){r.meds.forEach(function(x){m[x.split(' - ')[0]]=x})});return Object.keys(m).map(function(k){return m[k]})}
-var GOAL=6000;
-function patient(){var p=db.p[S.id],st=p.steps[today()]||0,pc=Math.min(100,Math.round(st/GOAL*100)),nv=p.nextVisit,msg='';
- if(nv){var dd=Math.ceil((new Date(nv)-new Date(today()))/864e5);msg=dd<0?'Your doctor visit date has passed. Please book a new one.':dd<=3?'Reminder: doctor visit on '+nv+' ('+(dd==0?'today':'in '+dd+' day(s)')+').':''}
- var np=(p.reqs||[]).filter(function(r){return r.status=='pending'}).length;var h=(np?'<div class="alert">'+np+' doctor access request(s) waiting for your approval below.</div>':'')+(msg?'<div class="alert">'+msg+'</div>':'')+'<div class="grid"><div class="card"><h2>'+esc(p.name)+'</h2><div class="meta">Patient ID '+p.id+' - Age '+p.age+'</div><label for="nv">Next doctor visit</label><input id="nv" type="date" value="'+nv+'" onchange="setNV(this.value)"></div>'
- +'<div class="card"><h2>Today\'s steps</h2><div class="ringw"><svg viewBox="0 0 120 120" width="130" height="130"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--teal2)" stroke-width="10"/><circle id="rg" cx="60" cy="60" r="52" fill="none" stroke="var(--teal)" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+(3.267*pc)+' 327" transform="rotate(-90 60 60)" style="transition:stroke-dasharray .6s"/></svg><div class="big" id="stn">'+st+'</div></div><div class="meta" id="sst" style="text-align:center">Goal '+GOAL+' steps - '+pc+'%</div><button id="sb" onclick="toggleSensor()">'+(sens?'Stop counting':'Start phone step counter')+'</button> <button class="alt" onclick="demoWalk()">Demo walk (no sensor)</button><p class="note">Steps come from your phone motion sensor. They cannot be typed in.</p></div>'
- +'<div class="card"><h2>Notifications</h2>'+(p.notes.length?p.notes.slice(0,5).map(function(n){return'<div class="meta">'+esc(n)+'</div>'}).join(''):'<div class="meta">Add today\'s steps to get your first message.</div>')+'</div>'
- +'<div class="card"><h2>Health assistant</h2><div class="chat" id="chat"><div class="m b">Hi '+esc(p.name.split(' ')[0])+'. Tell me what you feel, like dizziness, headache or chest pain.</div></div><div class="qk"><button class="alt" onclick="qk(&quot;I feel dizzy&quot;)">Dizzy</button><button class="alt" onclick="qk(&quot;my sugar is high&quot;)">High sugar</button><button class="alt" onclick="qk(&quot;I have a headache&quot;)">Headache</button><button class="alt" onclick="qk(&quot;I have fever&quot;)">Fever</button><button class="alt" onclick="qk(&quot;chest pain&quot;)">Chest pain</button><button class="alt" onclick="qk(&quot;heavy bleeding&quot;)">Bleeding</button><button class="alt" onclick="qk(&quot;burn&quot;)">Burn</button><button class="alt" onclick="qk(&quot;someone is choking&quot;)">Choking</button><button class="alt" onclick="qk(&quot;allergic reaction&quot;)">Allergy</button><button class="alt" onclick="qk(&quot;seizure&quot;)">Seizure</button></div><div class="row"><input id="cq" placeholder="Describe your symptom" onkeydown="if(event.key==\'Enter\')ask()"><button onclick="ask()">Send</button></div><p class="note">Prototype rules-based guidance. Not a diagnosis. In an emergency call 108.</p><button class="sos" onclick="sos()">SOS - alert my family</button></div></div>'
- +profCard(p)+medCard(p)+reqCard(p)+famCard(p)+'<div class="card" style="margin-top:14px"><h2>AI summary</h2>'+summ(p)+'</div><div class="card" style="margin-top:14px"><h2>Current medicines</h2>'+(meds(p).length?meds(p).map(function(m){return'<div>'+esc(m)+'</div>'}).join(''):'<div class="meta">No medicines recorded yet.</div>')+'</div>'
- +'<div class="card" style="margin-top:14px"><h2>Medical history from all hospitals</h2>'+(p.recs.length?p.recs.slice().reverse().map(function(r){return recHTML(r)}).join(''):'<div class="meta">No records yet. Give your patient ID to a hospital.</div>')+'</div>'
- +'<div class="card" style="margin-top:14px"><h2>Account activity</h2><div class="log">'+logHTML(function(l){return l.who==S.label||l.a.indexOf(p.id)>=0})+'</div></div>';
- $('app').innerHTML=h}
-function logHTML(f){var l=db.log.filter(f).slice(0,25);return l.length?l.map(function(x){return'<div>'+esc(x.t)+' - '+esc(x.who)+' ('+x.role+'): '+esc(x.a)+'</div>'}).join(''):'<div class="meta">Nothing yet.</div>'}
-function setNV(v){db.p[S.id].nextVisit=v;save();log('Set next visit '+v);draw()}
-function addSteps(){var n=parseInt($('sa').value,10);if(!n||n<1){toast('Enter the number of steps.');return}var p=db.p[S.id],t=today(),b=p.steps[t]||0;p.steps[t]=b+n;var s=p.steps[t],m;
- if(b<GOAL&&s>=GOAL)m='Goal reached! '+s+' steps today. Great work for your heart and sugar levels.';else if(b<4000&&s>=4000)m='Nice - 4000 steps done. Keep going, you are two thirds there.';else if(b<2000&&s>=2000)m='Good start with '+s+' steps. A short walk after your next meal helps.';else m='Logged '+n+' steps. Total today: '+s+'.';
- p.notes.unshift(today()+': '+m);save();log('Logged '+n+' steps');toast(m);draw()}
-function ask(){var q=$('cq').value.trim();if(!q)return;var c=$('chat'),r=reply2(q.toLowerCase());
- c.innerHTML+='<div class="m u">'+esc(q)+'</div><div class="m b'+(r[1]?' red':'')+'">'+esc(r[0])+'</div>';c.scrollTop=c.scrollHeight;$('cq').value='';log('Asked health assistant: '+q.slice(0,40))}
-function reply(q){var p=db.p[S.id];
- if(/chest|breath|faint|unconscious|stroke|slurred|numb/.test(q))return['This could be serious. Call 108 now or go to the nearest emergency room. Press SOS to alert your family. Do not travel alone.',1];
- if(/dizz|giddy|spinning/.test(q))return['Sit or lie down and drink water. Dizziness can come from low sugar or blood pressure'+(meds(p).length?', and you take '+meds(p).map(function(m){return m.split(' ')[0]}).join(', ')+', so tell your doctor':'')+'. Check sugar and BP if you can. If it lasts over 15 minutes or comes with weakness or vision change, call 108.',0];
- if(/sugar|glucose|diabet/.test(q))return['Check your sugar now. Below 70 mg/dL: take 15 g fast sugar (3 glucose tablets or juice) and recheck in 15 minutes. Very high readings with thirst or vomiting need a doctor today.',0];
- if(/headache|head pain/.test(q))return['Rest in a quiet room and drink water. Check your BP. A sudden severe headache, or one with vomiting or weakness, needs urgent care.',0];
- if(/fever|temperature/.test(q))return['Rest, drink fluids and take paracetamol as per label. See a doctor if fever lasts over 2 days or goes above 103 F.',0];
- return['I can help with dizziness, headache, fever, sugar, chest pain and breathing trouble. Tell me more, or set a doctor visit date above.',0]}
-var DX=['Hypertension','Type 2 diabetes mellitus','Type 1 diabetes mellitus','Asthma','Chronic obstructive pulmonary disease','Coronary artery disease','Heart failure','Atrial fibrillation','Hypothyroidism','Hyperthyroidism','Anemia','Migraine','Epilepsy','Stroke','Pneumonia','Tuberculosis','Dengue fever','Malaria','Typhoid fever','Viral fever','Urinary tract infection','Gastroesophageal reflux disease','Gastritis','Peptic ulcer','Irritable bowel syndrome','Acute gastroenteritis','Jaundice','Hepatitis B','Fatty liver disease','Chronic kidney disease','Kidney stones','Osteoarthritis','Rheumatoid arthritis','Osteoporosis','Gout','Depression','Anxiety disorder','Insomnia','Allergic rhinitis','Sinusitis','Bronchitis','Tonsillitis','Conjunctivitis','Cataract','Glaucoma','Hyperlipidemia','Obesity','Vitamin D deficiency','Vitamin B12 deficiency','Psoriasis','Eczema','Scabies','Fungal skin infection','Low back pain','Vertigo',"Parkinson's disease",'Dementia','COVID-19','Influenza'];
-var DRUGS=['Metformin','Glimepiride','Gliclazide','Insulin glargine','Amlodipine','Telmisartan','Losartan','Atenolol','Metoprolol','Atorvastatin','Rosuvastatin','Aspirin','Clopidogrel','Paracetamol','Ibuprofen','Diclofenac','Amoxicillin','Azithromycin','Ciprofloxacin','Doxycycline','Cefixime','Metronidazole','Fluconazole','Pantoprazole','Omeprazole','Domperidone','Ondansetron','Cetirizine','Levocetirizine','Montelukast','Salbutamol','Levothyroxine','Ferrous sulfate','Folic acid','Vitamin D3','Methylcobalamin','Calcium carbonate','Furosemide','Levetiracetam','Sertraline','Escitalopram','Prednisolone','Allopurinol','Tamsulosin'];
-var draft=[],sens=false,gotMotion=false,lastStep=0,dw=null;
-function chips(){return draft.map(function(m,i){return'<button class="alt" style="margin:6px 6px 0 0;padding:4px 10px" onclick="rmMed('+i+')">'+esc(m)+' x</button>'}).join('')}
-function rmMed(i){draft.splice(i,1);$('chips').innerHTML=chips()}
-function addMed(){var n=$('mn').value.trim(),s=$('ms').value.trim(),f=$('mf').value,d=parseInt($('mdu').value,10);var nm=DRUGS.filter(function(x){return x.toLowerCase()==n.toLowerCase()})[0];
-if(!nm){toast('"'+n+'" is not a recognised medicine. Pick one from the suggestions.');return}
-if(!/^\d+(\.\d+)?\s?(mg|mcg|g|ml|iu|units)$/i.test(s)){toast('Enter a clear strength with a unit, like 500 mg.');return}
-if(!f){toast('Choose how often to take it.');return}
-if(!d||d<1||d>365){toast('Enter the number of days (1 to 365).');return}
-draft.push(nm+' '+s+' - '+f+' - '+d+' days');['mn','ms','mdu'].forEach(function(i){$(i).value=''});$('mf').value='';$('chips').innerHTML=chips()}
-function qk(t){$('cq').value=t;ask()}
-function onMotion(e){var a=e.accelerationIncludingGravity;if(!a)return;gotMotion=true;var m=Math.sqrt(a.x*a.x+a.y*a.y+a.z*a.z),now=Date.now();if(m>11.5&&now-lastStep>350){lastStep=now;stepTick(1)}}
-function toggleSensor(){if(sens){window.removeEventListener('devicemotion',onMotion);sens=false;draw();return}
-function go(){gotMotion=false;window.addEventListener('devicemotion',onMotion);sens=true;toast('Step counter is on. Keep your phone with you and walk.');draw();setTimeout(function(){if(!gotMotion)toast('No motion detected. Desktop browsers have no step sensor. Open this on your phone or use Demo walk.')},4000)}
-if(typeof DeviceMotionEvent==='undefined'){toast('This device has no motion sensor. Open this on your phone or use Demo walk.');return}
-if(typeof DeviceMotionEvent.requestPermission==='function'){DeviceMotionEvent.requestPermission().then(function(r){r=='granted'?go():toast('Motion access was denied. Allow it in your browser settings.')}).catch(function(){toast('Could not get motion access. Try Demo walk.')})}else go()}
-function demoWalk(){if(dw){clearInterval(dw);dw=null;toast('Demo walk stopped.');return}toast('Demo walk started. This simulates the phone sensor.');var n=0;dw=setInterval(function(){stepTick(40);if(++n>=40){clearInterval(dw);dw=null}},250)}
-function stepTick(n){if(!S||S.role!='patient')return;var p=db.p[S.id],t=today(),b=p.steps[t]||0,s=b+n,m='';p.steps[t]=s;
-if(b<GOAL&&s>=GOAL)m='Goal reached! '+s+' steps today. Wonderful for your heart and sugar levels.';else if(b<4000&&s>=4000)m='4,000 steps done. Keep going, you are two thirds there.';else if(b<2000&&s>=2000)m='Good start, 2,000 steps. A gentle walk after your next meal helps.';
-if(m){p.notes.unshift(today()+': '+m);toast(m);log('Reached '+s+' steps');save()}else if(s%50<n)save();
-var pc=Math.min(100,Math.round(s/GOAL*100)),a=$('stn'),r=$('rg'),l=$('sst');if(a)a.textContent=s;if(r)r.setAttribute('stroke-dasharray',(3.267*pc)+' 327');if(l)l.textContent='Goal '+GOAL+' steps - '+pc+'%'}
-function access(p){return (p.reqs||[]).filter(function(r){return r.docId==S.id&&r.status=='approved'&&r.exp>Date.now()})[0]}
-function pstat(p){var r=(p.reqs||[]).filter(function(x){return x.docId==S.id}).pop();return r?(r.status=='denied'?'denied by patient':r.status=='approved'?'expired':'waiting for patient approval'):'not requested'}
-function reqCard(p){var rs=p.reqs||[],h='<div class="card" style="margin-top:14px"><h2>Who can see your records</h2>';if(!rs.length)h+='<div class="meta">No requests yet. Doctors must ask you before viewing your history.</div>';rs.slice().reverse().slice(0,6).forEach(function(r){var i=rs.indexOf(r),live=r.status=='approved'&&r.exp>Date.now();h+='<div class="rec"><b>'+esc(r.doc)+'</b> - '+esc(r.hosp)+'<div class="meta">'+(r.status=='pending'?'Waiting for you':live?'Approved until '+new Date(r.exp).toLocaleString():r.status=='denied'?'Denied':'Expired')+'</div>'+(r.status=='pending'?'<button onclick="resp('+i+',1)">Approve for 24 hours</button> <button class="alt" onclick="resp('+i+',0)">Deny</button>':live?'<button class="alt" onclick="resp('+i+',0)">Revoke</button>':'')+'</div>'});return h+'</div>'}
-function resp(i,ok){var p=db.p[S.id],r=p.reqs[i];if(ok){r.status='approved';r.exp=Date.now()+864e5}else r.status='denied';save();log((ok?'Approved ':'Denied or revoked ')+r.doc);toast(ok?'Access approved for 24 hours.':'Access denied.');draw()}
-function famCard(p){return '<div class="card" style="margin-top:14px"><h2>Family access</h2>'+(p.fcode?'<div class="big">'+p.fcode+'</div><div class="meta">Share this code with your son or daughter. They see steps, SOS alerts and a summary, not full records.</div>':'<div class="meta">Let a family member follow your steps and SOS alerts.</div><button onclick="mkCode()">Create family code</button>')+'</div>'}
-function mkCode(){var p=db.p[S.id];p.fcode=String(1000+Math.floor(Math.random()*9000));save();log('Created family code');draw()}
-function famForm(){return '<div class="card"><h2>Family login</h2><label for="fi">Patient ID</label><input id="fi" value="UC-100001"><label for="fc">Family code</label><input id="fc" placeholder="Given by your parent"><button onclick="fLogin()">View health summary</button><p class="note">Demo: log in as the patient, tap Create family code, then use it here.</p></div>'}
-function fLogin(){var p=db.p[$('fi').value.trim().toUpperCase()];if(!p||!p.fcode||p.fcode!==$('fc').value.trim()){toast('Patient ID or family code is incorrect. Ask your parent to share the code from their dashboard.');return}S={role:'family',id:p.id,label:'Family of '+p.name};log('Family viewed summary');setHead();draw()}
-function family(){var p=db.p[S.id],st=p.steps[today()]||0;$('app').innerHTML='<div class="card"><h2>'+esc(p.name)+', '+p.age+'</h2><div class="meta">Read-only family view</div></div><div class="grid" style="margin-top:14px"><div class="card"><h2>Today</h2><div class="big">'+st+'</div><div class="meta">steps of '+GOAL+'</div><div class="bar"><i style="width:'+Math.min(100,Math.round(st/GOAL*100))+'%"></i></div><div>'+(st<2000?'Low activity so far. A phone call may be a nice idea.':'Active today.')+'</div></div><div class="card"><h2>SOS alerts</h2>'+((p.sos||[]).length?p.sos.slice(0,4).map(function(t){return '<div class="alert">SOS pressed '+esc(t)+'</div>'}).join(''):'<div class="meta">No SOS alerts.</div>')+'</div></div><div class="card" style="margin-top:14px"><h2>Health summary</h2>'+summ(p)+'</div>'}
-function summ(p){if(!p.recs.length)return '<div class="meta">No records yet.</div>';var dx=[],by={},fl=[];p.recs.forEach(function(r){if(r.sp!='Lab'&&dx.indexOf(r.dx)<0)dx.push(r.dx);r.meds.forEach(function(m){var n=m.split(' ')[0];by[n]=by[n]||[];if(by[n].indexOf(r.h)<0)by[n].push(r.h)})});for(var n in by)if(by[n].length>1)fl.push('Duplicate medicine: '+n+' prescribed by '+by[n].join(' and '));var bp=dx.some(function(d){return /hypertension|kidney/i.test(d)});['Ibuprofen','Diclofenac'].forEach(function(n){if(by[n]&&bp)fl.push(n+' can raise blood pressure and strain kidneys. Review with a doctor.')});var lab=p.recs.filter(function(r){return r.sp=='Lab'}).pop();return adh(p)+'<div><b>Conditions:</b> '+esc(dx.join(', ')||'none')+'</div><div><b>Medicines:</b> '+esc(Object.keys(by).join(', ')||'none')+'</div>'+(lab?'<div><b>Latest lab:</b> '+esc(lab.nt)+'</div>':'')+(fl.length?fl.map(function(f){return '<div class="alert" style="margin-top:8px">'+esc(f)+'</div>'}).join(''):'<div class="meta" style="margin-top:8px">No duplicate or interaction flags found.</div>')+'<p class="note">Auto-generated from records. Not a diagnosis.</p>'}
-var REG={'TN-48213':{n:'Dr. R. Iyer',h:'City Care Hospital',s:'Cardiology'},'TN-51877':{n:'Dr. S. Kumar',h:'Adyar Family Clinic',s:'General Medicine'},'TN-60234':{n:'Dr. A. Meena',h:'City Care Hospital',s:'Diabetology'},'TN-70411':{n:'Dr. L. Fathima',h:'Kauvery Hospital',s:'Neurology'}};
-var pm='login',dm='login',pend=null,newId='',last=Date.now(),lastNudge=0;
-var VD=[[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]],VP=[[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
-function vh(s){var c=0,a=s.split('').reverse();for(var i=0;i<a.length;i++)c=VD[c][VP[i%8][+a[i]]];return c==0}
-function idOk(t,n){return t=='Aadhaar'?/^[2-9]\d{11}$/.test(n)&&vh(n):t=='PAN'?/^[A-Z]{5}\d{4}[A-Z]$/.test(n):t=='Passport'?/^[A-Z]\d{7}$/.test(n):/^[A-Z]{3}\d{7}$/.test(n)}
-function rs(){var a=new Uint8Array(16);crypto.getRandomValues(a);return Array.from(a).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
-async function hash(t,salt){var k=await crypto.subtle.importKey('raw',new TextEncoder().encode(t),'PBKDF2',false,['deriveBits']),b=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:150000,hash:'SHA-256'},k,256);return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0')}).join('')}
-function strong(p){return p.length>=10&&/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p)&&/[^A-Za-z0-9]/.test(p)}
-function meter(a,b){var p=$(a).value,n=0;[p.length>=10,/[a-z]/.test(p),/[A-Z]/.test(p),/\d/.test(p),/[^A-Za-z0-9]/.test(p)].forEach(function(x){if(x)n++});$(b).textContent=p?'Strength: '+['Very weak','Weak','Weak','Fair','Good','Strong'][n]+(n<5?' (need 10+ characters with upper, lower, number and symbol)':''):''}
-function locked(k){var s=db.sec[k];return s&&s.until>Date.now()?Math.ceil((s.until-Date.now())/1000):0}
-function fail(k){var s=db.sec[k]=db.sec[k]||{n:0};s.n++;if(s.n>=5){s.until=Date.now()+60000;s.n=0}save()}
-function okk(k){delete db.sec[k];save()}
-function touch(){last=Date.now()}
-document.addEventListener('click',touch);document.addEventListener('keydown',touch);
-setInterval(function(){if(S&&Date.now()-last>300000){log('Auto logout after inactivity');S=null;setHead();draw();toast('You were logged out after 5 minutes of inactivity.')}},15000);
-setInterval(function(){if(!S||S.role!='patient')return;var p=db.p[S.id],s=p.steps[today()]||0;if(new Date().getHours()>=12&&s<GOAL/2&&Date.now()-lastNudge>36e5){lastNudge=Date.now();var m='Time for a short walk. You are at '+s+' steps today.';p.notes.unshift(today()+': '+m);save();toast(m)}},60000);
-function startAuto(){if(!sens&&typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission!=='function'){window.addEventListener('devicemotion',onMotion);sens=true}}
-function setTab(i){tab=['p','d','f'][i];draw()}
-function setPm(m){pm=m;draw()}
-function setDm(m){dm=m;draw()}
-function login2(){var h='<div class="tabs">'+['Patient','Doctor','Family'].map(function(t,i){return '<button class="'+(tab==['p','d','f'][i]?'':'alt')+'" onclick="setTab('+i+')">'+t+'</button>'}).join('')+'</div><div class="grid">';if(tab=='f')h+=famForm();else if(tab=='d')h+=dm=='act'?docAct():docLogin();else h+=pm=='reg'?patReg():pm=='pass'?patPass():pm=='done'?patDone():patLogin();$('app').innerHTML=h+'</div>'}
-function patLogin(){return '<div class="card"><h2>Patient login</h2><label for="pid">Patient ID</label><input id="pid" placeholder="UC-123456" autocomplete="username"><label for="ppw">Password</label><input id="ppw" type="password" autocomplete="current-password" onkeydown="if(event.key==&quot;Enter&quot;)pLogin2()"><button onclick="pLogin2()">Continue</button> <button class="alt" onclick="setPm(&quot;reg&quot;)">Create patient ID</button><p class="note">Login has two steps: password, then your 6-digit passcode. 5 wrong attempts lock the account for 60 seconds.</p><details><summary class="note">Hackathon demo accounts</summary><p class="note">Patient UC-100001, password Care@2026Demo, passcode 246810.<br>Doctor TN-48213, password Doctor@2026Demo.</p></details></div>'}
-function patPass(){return '<div class="card"><h2>Enter your passcode</h2><p class="note">Step 2 of 2. Enter the 6-digit passcode you created at registration.</p><label for="pc">Passcode</label><input id="pc" type="password" inputmode="numeric" maxlength="6" onkeydown="if(event.key==&quot;Enter&quot;)pPass()"><button onclick="pPass()">Log in</button> <button class="alt" onclick="setPm(&quot;login&quot;)">Back</button></div>'}
-function patDone(){return '<div class="card"><h2>Your Patient ID</h2><div class="big">'+newId+'</div><p>Note it down. You need this ID, your password and your passcode to log in. Hospitals use the ID to store your records.</p><button onclick="setPm(&quot;login&quot;)">Go to login</button></div>'}
-function patReg(){return '<div class="card"><h2>Create your patient ID</h2><label for="rn">Full name (as on your ID)</label><input id="rn" autocomplete="name"><label for="rd">Date of birth</label><input id="rd" type="date" max="'+today()+'"><label for="rt">Identity document</label><select id="rt"><option>Aadhaar</option><option>PAN</option><option>Passport</option><option>Voter ID</option></select><label for="ri">Document number</label><input id="ri" autocomplete="off"><p class="note">Prototype test Aadhaar number: 234567890124. Only the last 4 digits and a one-way hash are stored.</p><label for="rpw">Password</label><input id="rpw" type="password" autocomplete="new-password" onkeyup="meter(&quot;rpw&quot;,&quot;rm&quot;)"><div class="note" id="rm"></div><label for="rpw2">Confirm password</label><input id="rpw2" type="password" autocomplete="new-password"><label for="rpc">6-digit passcode</label><input id="rpc" type="password" inputmode="numeric" maxlength="6"><button onclick="pReg()">Verify identity and create ID</button> <button class="alt" onclick="setPm(&quot;login&quot;)">Back</button></div>'}
-function docLogin(){return '<div class="card"><h2>Doctor login</h2><label for="di">Medical council registration ID</label><input id="di" placeholder="TN-12345" autocomplete="username"><label for="dpw">Password</label><input id="dpw" type="password" autocomplete="current-password" onkeydown="if(event.key==&quot;Enter&quot;)dLogin2()"><button onclick="dLogin2()">Log in</button> <button class="alt" onclick="setDm(&quot;act&quot;)">First time? Verify identity</button><p class="note">Hospital and specialization come from the verified registry, not from what you type.</p><details><summary class="note">Hackathon demo accounts</summary><p class="note">Pre-activated: TN-48213, password Doctor@2026Demo. To see verification, activate TN-51877 (Dr. S. Kumar, Adyar Family Clinic, General Medicine).</p></details></div>'}
-function docAct(){return '<div class="card"><h2>Verify doctor identity</h2><label for="ai">Medical council registration ID</label><input id="ai" placeholder="TN-12345"><label for="an">Full name</label><input id="an" placeholder="Dr. A. Name"><label for="ah">Hospital</label><select id="ah">'+HOSP.map(function(x){return '<option>'+x+'</option>'}).join('')+'</select><label for="as">Specialization</label><select id="as">'+SPEC.map(function(x){return '<option>'+x+'</option>'}).join('')+'</select><label for="apw">Create password</label><input id="apw" type="password" autocomplete="new-password" onkeyup="meter(&quot;apw&quot;,&quot;am&quot;)"><div class="note" id="am"></div><label for="apw2">Confirm password</label><input id="apw2" type="password" autocomplete="new-password"><button onclick="dAct()">Verify and activate</button> <button class="alt" onclick="setDm(&quot;login&quot;)">Back</button><p class="note">Checked against a simulated council registry. A real build calls the National Medical Register.</p></div>'}
-async function pReg(){var nm=$('rn').value.trim(),dob=$('rd').value,t=$('rt').value,n=$('ri').value.replace(/\s/g,'').toUpperCase(),w=$('rpw').value,c=$('rpc').value,age=dob?Math.floor((Date.now()-new Date(dob))/31557600000):-1;
-if(nm.length<3){toast('Enter your full name as on your ID.');return}
-if(age<0||age>120){toast('Enter a valid date of birth.');return}
-if(!idOk(t,n)){toast('That '+t+' number is not valid. Check it and enter it again.');return}
-if(!strong(w)){toast('Password needs 10+ characters with upper and lower case, a number and a symbol.');return}
-if(w!==$('rpw2').value){toast('The two passwords do not match.');return}
-if(!/^\d{6}$/.test(c)||/^(\d)\1{5}$/.test(c)||'01234567890'.indexOf(c)>=0||'09876543210'.indexOf(c)>=0){toast('Choose a 6-digit passcode that is not repeated or sequential.');return}
-var ih=await hash(t+n,'unicare-id');if(Object.keys(db.p).some(function(k){return db.p[k].idh===ih})){toast('This ID is already registered. Log in with your existing Patient ID.');return}
-var id;do{id='UC-'+(100000+Math.floor(Math.random()*900000))}while(db.p[id]);var s=rs();
-db.p[id]={id:id,name:nm,age:age,dob:dob,idt:t,id4:n.slice(-4),idh:ih,salt:s,ph:await hash(w,s),cs:await hash(c,s+'c'),steps:{},notes:[],nextVisit:'',recs:[]};save();newId=id;pm='done';toast('Identity verified. Your Patient ID is ready.');draw()}
-async function pLogin2(){var id=$('pid').value.trim().toUpperCase(),w=locked(id);if(w){toast('Too many attempts. Try again in '+w+' seconds.');return}var p=db.p[id],h=p?await hash($('ppw').value,p.salt):'';if(!p||h!==p.ph){fail(id);toast('Patient ID or password is incorrect.');return}okk(id);pend=id;pm='pass';draw()}
-async function pPass(){var p=db.p[pend],k=pend+'c',w=locked(k);if(w){toast('Too many attempts. Try again in '+w+' seconds.');return}if(!p||await hash($('pc').value,p.salt+'c')!==p.cs){fail(k);toast('Passcode is incorrect.');return}okk(k);S={role:'patient',id:p.id,label:p.name};pend=null;pm='login';log('Logged in with password and passcode');setHead();startAuto();touch();draw()}
-async function dAct(){var id=$('ai').value.trim().toUpperCase(),r=REG[id],w=$('apw').value;if(!r||r.n.toLowerCase()!=$('an').value.trim().toLowerCase()||r.h!=$('ah').value||r.s!=$('as').value){toast('These details do not match the medical council registry. Check your ID, name, hospital and specialization.');return}if(db.docs[id]){toast('This ID is already activated. Log in instead.');return}if(!strong(w)){toast('Password needs 10+ characters with upper and lower case, a number and a symbol.');return}if(w!==$('apw2').value){toast('The two passwords do not match.');return}var s=rs();db.docs[id]={salt:s,ph:await hash(w,s)};save();dm='login';toast('Identity verified. Log in with your registration ID and new password.');draw()}
-async function dLogin2(){var id=$('di').value.trim().toUpperCase(),w=locked(id);if(w){toast('Too many attempts. Try again in '+w+' seconds.');return}var d=db.docs[id],r=REG[id],h=d?await hash($('dpw').value,d.salt):'';if(!d||!r||h!==d.ph){fail(id);toast('Registration ID or password is incorrect, or the ID is not activated yet.');return}okk(id);S={role:'doctor',id:id,label:r.n,hosp:r.h,spec:r.s,view:null};log('Logged in at '+r.h+' ('+r.s+')');setHead();touch();draw()}
-var FA=[[/chest|heart attack|crushing/,'Possible heart attack. Call 108 now.\n1. Sit down, stay calm, loosen tight clothing.\n2. If you are not allergic and have no bleeding problem, chew one 325 mg aspirin.\n3. Do not walk or drive yourself.\n4. Press SOS to alert your family.',1],[/stroke|face droop|slurred|one side|speech|arm weak/,'Possible stroke. Think FAST: Face drooping, Arm weakness, Speech trouble, Time to call 108.\n1. Note the time symptoms began.\n2. Lie down with the head slightly raised.\n3. Give no food, drink or tablets.',1],[/unconscious|not responding|collapsed|cpr|no pulse|not breathing/,'Call 108 now.\n1. Check if the person breathes normally.\n2. If not, start CPR: heel of hand on the centre of the chest, push hard and fast, about 5 cm deep, 100 to 120 times a minute.\n3. Use an AED if one is nearby. Continue until help arrives.',1],[/chok/,'If the person cannot cough, speak or breathe, call 108.\n1. Give 5 firm back blows between the shoulder blades.\n2. Give 5 abdominal thrusts (Heimlich).\n3. Repeat until it clears. If they collapse, start CPR.\nFor infants use back blows and chest thrusts only.',1],[/breath|asthma|wheez/,'Sit upright and loosen clothing. Use your prescribed reliever inhaler as per your doctor plan. Call 108 if there is no relief within a few minutes, lips turn blue, or you cannot speak a full sentence.',1],[/allerg|swell|hives|anaphyl|sting|bee/,'Severe allergy can be life-threatening. If lips, face or throat swell or breathing is hard, call 108.\n1. Use an adrenaline auto-injector if prescribed.\n2. Lie flat with legs raised.\nMild rash only: take an antihistamine and watch closely.',1],[/poison|swallow|overdose|chemical/,'Call 108 or go to the nearest emergency room now. Do not induce vomiting. Keep the container to show the doctors. For chemicals on skin or eyes, rinse with running water for 15 minutes.',1],[/snake/,'Keep calm and still. Keep the bitten limb below heart level and remove rings. Do not cut, suck or tie it tightly. Get to a hospital with anti-venom right away and call 108.',1],[/seizure|fit|convuls|epilep/,'1. Clear the area and cushion the head.\n2. Do not put anything in the mouth or hold them down.\n3. After the shaking stops, turn them onto their side.\n4. Note the time. Call 108 if it lasts over 5 minutes, repeats, or is their first seizure.',1],[/nose ?bleed/,'Sit leaning forward and pinch the soft part of the nose for 10 minutes. Do not tilt the head back. See a doctor if it lasts over 20 minutes.',0],[/bleed|cut|wound|blood/,'1. Press firmly on the wound with a clean cloth for 10 minutes without lifting.\n2. Raise the injured limb.\n3. Add more cloth if soaked.\nCall 108 if bleeding is heavy, spurting, or does not stop.',1],[/burn|scald/,'1. Cool under running tap water for 20 minutes.\n2. Remove rings and loose clothing near the burn.\n3. Cover loosely with clean cling film or cloth.\nNo ice, butter or toothpaste. Go to hospital for large, deep, face, hand or chemical burns.',0],[/fractur|broken|sprain|twist|bone/,'Do not move the injured part. Support it as it lies and apply a cold pack wrapped in cloth for 15 minutes. Do not straighten a deformed limb. Go to emergency care, and call 108 for head, neck or back injuries.',0],[/heat|sunstroke|too hot/,'Move to shade or a cool room, loosen clothing, cool with a wet cloth and fan, and sip water or ORS if awake. Call 108 if confused, not sweating or fainting.',0],[/faint|passed out/,'Lay the person flat and raise the legs. Loosen clothing and give fresh air. If they do not wake within a minute, or after a head injury, call 108. When awake, give water slowly and let them stand up gradually.',0],[/dizz|giddy|spinning|light.?head/,'Sit or lie down at once and sip water. Dizziness can come from low sugar, low blood pressure or medicines{m}. Check sugar and BP if you can. If it lasts over 15 minutes, or comes with weakness, speech or vision change, chest pain or fainting, call 108.',0],[/sugar|glucose|diabet|hypogly|shaky/,'Check your sugar now. Below 70 mg/dL: take 15 g fast sugar (3 glucose tablets or half a glass of juice) and recheck in 15 minutes. Very high readings with thirst, vomiting or drowsiness need a doctor today.',0],[/bp|blood pressure|hypertens/,'Sit and rest for 5 minutes, then recheck. Take your prescribed medicine on time. Call 108 if BP is above 180/120 with chest pain, severe headache, weakness or vision change.',0],[/vomit|diarr|loose motion|dehydr/,'Sip ORS or clean water often and eat light food. See a doctor if there is blood, it lasts over 2 days, you feel very drowsy, or you pass no urine for 8 hours.',0],[/headache|migraine/,'Rest in a quiet dark room and drink water. Check your BP. A sudden severe headache, or one with vomiting, weakness or confusion, needs urgent care.',0],[/fever|temperature/,'Rest, drink fluids and take paracetamol as per the label. See a doctor if fever lasts over 2 days or goes above 103 F.',0]];
-function reply2(q){var p=db.p[S.id],m=meds(p).length?', and you take '+meds(p).map(function(x){return x.split(' ')[0]}).join(', ')+' so tell your doctor':'';for(var i=0;i<FA.length;i++)if(FA[i][0].test(q))return [FA[i][1].replace('{m}',m),FA[i][2]];return ['I can guide you on first aid and common emergencies: chest pain, stroke signs, choking, bleeding, burns, fractures, seizures, allergy, fainting, dizziness, sugar, BP, fever. Tell me what is happening. For anything life-threatening call 108 or 112.',0]}
-var ABHA_REG={'91234567890123':{n:'Arun Kumar',d:'1990-07-21'},'91345678901234':{n:'Meena Devi',d:'1985-11-02'},'91456789012345':{n:'Rahul Menon',d:'1978-02-14'}};
-var REG={'TN-48213':{n:'Dr. R. Iyer',h:'City Care Hospital',s:'Cardiology',c:'Tamil Nadu Medical Council'},'TN-51877':{n:'Dr. S. Kumar',h:'Adyar Family Clinic',s:'General Medicine',c:'Tamil Nadu Medical Council'},'TN-60234':{n:'Dr. A. Meena',h:'City Care Hospital',s:'Diabetology',c:'Tamil Nadu Medical Council'},'TN-70411':{n:'Dr. L. Fathima',h:'Kauvery Hospital',s:'Neurology',c:'Tamil Nadu Medical Council'}};
-function patReg(){return '<div class="card"><h2>Create your patient ID with ABHA</h2><p class="note">Your details are matched against the ABHA (Ayushman Bharat Health Account) record. Prototype uses a simulated registry.</p><label for="ri">14-digit ABHA number</label><input id="ri" inputmode="numeric" placeholder="91-2345-6789-0123" autocomplete="off"><label for="rn">Full name (as in ABHA)</label><input id="rn" autocomplete="name"><label for="rd">Date of birth</label><input id="rd" type="date" max="'+today()+'"><details><summary class="note">Test ABHA records</summary><p class="note">91-2345-6789-0123, Arun Kumar, 1990-07-21<br>91-3456-7890-1234, Meena Devi, 1985-11-02</p></details><label for="rpw">Password</label><input id="rpw" type="password" autocomplete="new-password" onkeyup="meter(&quot;rpw&quot;,&quot;rm&quot;)"><div class="note" id="rm"></div><label for="rpw2">Confirm password</label><input id="rpw2" type="password" autocomplete="new-password"><label for="rpc">6-digit passcode</label><input id="rpc" type="password" inputmode="numeric" maxlength="6"><button onclick="pReg()">Verify with ABHA and create ID</button> <button class="alt" onclick="setPm(&quot;login&quot;)">Back</button></div>'}
-async function pReg(){var d=$('ri').value.replace(/[\s-]/g,''),nm=$('rn').value.trim(),dob=$('rd').value,w=$('rpw').value,c=$('rpc').value;
-if(!/^\d{14}$/.test(d)){toast('ABHA number must have 14 digits, like 91-2345-6789-0123.');return}
-var r=ABHA_REG[d];if(!r||nn(r.n)!=nn(nm)||r.d!=dob){toast('These details do not match the ABHA record. Check the ABHA number, name and date of birth.');return}
-if(!strong(w)){toast('Password needs 10+ characters with upper and lower case, a number and a symbol.');return}
-if(w!==$('rpw2').value){toast('The two passwords do not match.');return}
-if(!/^\d{6}$/.test(c)||/^(\d)\1{5}$/.test(c)||'01234567890'.indexOf(c)>=0||'09876543210'.indexOf(c)>=0){toast('Choose a 6-digit passcode that is not repeated or sequential.');return}
-var ih=await hash('ABHA'+d,'unicare-id');if(Object.keys(db.p).some(function(k){return db.p[k].idh===ih})){toast('This ABHA is already linked to a UniCare ID. Log in instead.');return}
-var id;do{id='UC-'+(100000+Math.floor(Math.random()*900000))}while(db.p[id]);var s=rs();
-db.p[id]={id:id,name:r.n,age:Math.floor((Date.now()-new Date(r.d))/31557600000),dob:r.d,idt:'ABHA',id4:d.slice(-4),idh:ih,salt:s,ph:await hash(w,s),cs:await hash(c,s+'c'),steps:{},notes:[],nextVisit:'',recs:[]};save();newId=id;pm='done';toast('ABHA verified. Your Patient ID is ready.');draw()}
-function docAct(){return '<div class="card"><h2>Verify doctor identity</h2><p class="note">Matched against the health professional registry (HPR). Hospital and specialization are taken from the registry. Prototype uses a simulated registry.</p><label for="ai">Registration ID</label><input id="ai" placeholder="TN-12345"><label for="an">Full name (as registered)</label><input id="an" placeholder="Dr. A. Name"><label for="apw">Create password</label><input id="apw" type="password" autocomplete="new-password" onkeyup="meter(&quot;apw&quot;,&quot;am&quot;)"><div class="note" id="am"></div><label for="apw2">Confirm password</label><input id="apw2" type="password" autocomplete="new-password"><button onclick="dAct()">Verify and activate</button> <button class="alt" onclick="setDm(&quot;login&quot;)">Back</button></div>'}
-async function dAct(){var id=$('ai').value.trim().toUpperCase(),r=REG[id],w=$('apw').value;if(!r||nn(r.n)!=nn($('an').value)){toast(r?'The name does not match the registry record for this ID. Enter the registered name, for example Dr. S. Kumar.':'This registration ID is not in the registry. Try TN-51877 with the name Dr. S. Kumar.');return}if(db.docs[id]){toast('This ID is already activated. Log in instead.');return}if(!strong(w)){toast('Password needs 10+ characters with upper and lower case, a number and a symbol.');return}if(w!==$('apw2').value){toast('The two passwords do not match.');return}var s=rs();db.docs[id]={salt:s,ph:await hash(w,s)};save();dm='login';toast('Verified: '+r.s+' at '+r.h+'. Now log in with your new password.');draw()}
-function netBadge(){var b=$('net');if(!b){b=document.createElement('span');b.id='net';b.style.cssText='font-size:13px;padding:2px 10px;border-radius:99px;background:rgba(255,255,255,.25)';document.querySelector('header').insertBefore(b,$('out'))}b.textContent=navigator.onLine?'Online':'Offline mode: data saved on this device'}
-addEventListener('online',netBadge);addEventListener('offline',netBadge);netBadge();
-function nn(s){return String(s).toLowerCase().replace(/^\s*dr\.?\s*/,'').replace(/[^a-z]/g,'')}
-async function apprHere(){var p=db.p[S.view];if(!p)return;var k=p.id+'c',w=locked(k);if(w){toast('Too many attempts. Try again in '+w+' seconds.');return}if(await hash($('ap').value,p.salt+'c')!==p.cs){fail(k);toast('Passcode is incorrect.');return}okk(k);var r=(p.reqs||[]).filter(function(x){return x.docId==S.id&&x.status=='pending'}).pop();if(!r){toast('No pending request. Search the patient ID again.');return}r.status='approved';r.exp=Date.now()+864e5;save();log('Patient approved access in person for '+p.id);toast('Patient approved access for 24 hours.');draw()}
-var ALG={penicillin:['amoxicillin','ampicillin'],nsaid:['ibuprofen','diclofenac','aspirin'],aspirin:['aspirin'],sulfa:['sulfamethoxazole'],cephalosporin:['cefixime']};
-function allergyHit(al,nm){nm=nm.toLowerCase();var l=String(al||'').toLowerCase().split(/[,;]+/).map(function(x){return x.trim()}).filter(Boolean);for(var i=0;i<l.length;i++)if(l[i]==nm||(ALG[l[i]]||[]).indexOf(nm)>=0)return l[i];return ''}
-function addMed(){var n=$('mn').value.trim(),s=$('ms').value.trim(),f=$('mf').value,d=parseInt($('mdu').value,10),P=db.p[S.view];var nm=DRUGS.filter(function(x){return x.toLowerCase()==n.toLowerCase()})[0];
-if(!nm){toast('"'+n+'" is not a recognised medicine. Pick one from the suggestions.');return}
-var hit=allergyHit(P&&P.al,nm);if(hit){toast('Blocked: '+P.name+' has a recorded '+hit+' allergy. Choose a different medicine.');return}
-if(!/^\d+(\.\d+)?\s?(mg|mcg|g|ml|iu|units)$/i.test(s)){toast('Enter a clear strength with a unit, like 500 mg.');return}
-if(!f){toast('Choose how often to take it.');return}
-if(!d||d<1||d>365){toast('Enter the number of days (1 to 365).');return}
-var dup=P&&meds(P).some(function(m){return m.split(' ')[0]==nm});
-draft.push(nm+' '+s+' - '+f+' - '+d+' days');['mn','ms','mdu'].forEach(function(i){$(i).value=''});$('mf').value='';$('chips').innerHTML=chips();if(dup)toast('Added. Note: '+nm+' is already on an active prescription for this patient.')}
-function profLine(p){return '<div class="meta">Blood group: '+esc(p.bg||'not set')+'</div>'+(p.al?'<div class="alert" style="margin-top:8px">Allergy: '+esc(p.al)+'</div>':'')}
-function profCard(p){return '<div class="card" style="margin-top:14px"><h2>Health profile</h2><div class="grid"><div><label for="pbg">Blood group</label><select id="pbg"><option value="">Not set</option>'+['A+','A-','B+','B-','O+','O-','AB+','AB-'].map(function(x){return '<option'+(p.bg==x?' selected':'')+'>'+x+'</option>'}).join('')+'</select></div><div><label for="pal">Allergies (comma separated)</label><input id="pal" value="'+esc(p.al||'')+'" placeholder="Penicillin, NSAID"></div></div><label for="pec">Emergency contact</label><input id="pec" value="'+esc(p.ec||'')+'"><button onclick="saveProf()">Save profile</button><p class="note">Doctors see your blood group and allergies. Prescribing a medicine you are allergic to is blocked.</p></div>'}
-function saveProf(){var p=db.p[S.id];p.bg=$('pbg').value;p.al=$('pal').value.trim();p.ec=$('pec').value.trim();save();log('Updated health profile');toast('Health profile saved.')}
-function doses(p){var r=[];meds(p).forEach(function(m){var nm=m.split(' - ')[0],f=m.match(/(\d)-(\d)-(\d)/);if(f)['Morning','Afternoon','Night'].forEach(function(s,i){if(+f[i+1]>0)r.push({k:nm+'|'+s,nm:nm,s:s})})});return r}
-function adh(p){var d=doses(p);if(!d.length)return '';var t=(p.taken||{})[today()]||{},n=d.filter(function(x){return t[x.k]}).length;return '<div><b>Medicines taken today:</b> '+n+' of '+d.length+'</div>'}
-function medCard(p){var d=doses(p),t=(p.taken||{})[today()]||{},h=new Date().getHours(),sl=h<12?'Morning':h<17?'Afternoon':'Night';return '<div class="card" style="margin-top:14px"><h2>Today\'s medicines</h2>'+(d.length?d.map(function(x,i){return '<label style="display:flex;gap:8px;align-items:center;margin:6px 0;color:var(--ink)"><input type="checkbox" style="width:auto" onchange="dose('+i+')"'+(t[x.k]?' checked':'')+'> '+esc(x.nm)+' - '+x.s+(x.s==sl&&!t[x.k]?' <span class="pill">Due now</span>':'')+'</label>'}).join(''):'<div class="meta">No scheduled medicines.</div>')+'</div>'}
-function dose(i){var p=db.p[S.id],x=doses(p)[i];p.taken=p.taken||{};var t=p.taken[today()]=p.taken[today()]||{};t[x.k]=!t[x.k];save();log((t[x.k]?'Took ':'Unmarked ')+x.nm+' ('+x.s+')');toast(t[x.k]?'Marked as taken. Well done.':'Unmarked.');draw()}
-function reqCard(p){var rs=p.reqs||[],h='<div class="card" style="margin-top:14px"><h2>Who can see your records</h2>';if(!rs.length)h+='<div class="meta">No requests yet. Doctors must ask you before viewing your history.</div>';rs.slice().reverse().slice(0,6).forEach(function(r){var i=rs.indexOf(r),live=r.status=='approved'&&r.exp>Date.now();h+='<div class="rec"><b>'+esc(r.doc)+'</b> - '+esc(r.hosp)+(r.emergency?'<div class="alert" style="margin-top:6px">Emergency access: '+esc(r.reason)+'</div>':'')+'<div class="meta">'+(r.status=='pending'?'Waiting for you':live?'Access until '+new Date(r.exp).toLocaleString():r.status=='denied'?'Denied':'Expired')+'</div>'+(r.status=='pending'?'<button onclick="resp('+i+',1)">Approve for 24 hours</button> <button class="alt" onclick="resp('+i+',0)">Deny</button>':live?'<button class="alt" onclick="resp('+i+',0)">Revoke</button>':'')+'</div>'});return h+'</div>'}
-function breakGlass(){var p=db.p[S.view];if(!p)return;p.reqs=p.reqs||[];var why=$('bgr').value;p.reqs.push({docId:S.id,doc:S.label,hosp:S.hosp,t:Date.now(),status:'approved',exp:Date.now()+36e5,emergency:1,reason:why});p.notes.unshift(today()+': Emergency access by '+S.label+' ('+S.hosp+'): '+why);save();log('EMERGENCY access to '+p.id+': '+why);toast('Emergency access granted for 1 hour. It is logged and the patient is notified.');draw()}
-var lastDue='';setInterval(function(){if(!S||S.role!='patient')return;var p=db.p[S.id],h=new Date().getHours(),sl=h<12?'Morning':h<17?'Afternoon':'Night',t=(p.taken||{})[today()]||{},due=doses(p).filter(function(x){return x.s==sl&&!t[x.k]}),key=today()+sl;if(due.length&&lastDue!=key){lastDue=key;var m='Time for your '+sl.toLowerCase()+' medicines: '+due.map(function(x){return x.nm}).join(', ');p.notes.unshift(today()+': '+m);save();toast(m)}},60000);
-function sos(){log('SOS triggered');var sp=db.p[S.id];sp.sos=sp.sos||[];sp.sos.unshift(new Date().toLocaleString());save();toast('SOS sent to emergency contacts with your location and medical summary. (Simulated in this prototype)')}
-function doctor(){var v=S.view,h='<div class="card"><h2>'+esc(S.label)+'</h2><div class="meta">Doctor ID '+esc(S.id)+' - '+esc(S.hosp)+' - '+esc(S.spec)+'</div><label for="lq">Patient ID</label><div class="row"><input id="lq" placeholder="UC-100001" value="'+esc(v||'')+'"><button onclick="look()">View history</button></div></div>';
- var p=v&&db.p[v],gate=p&&!access(p);if(gate){h+='<div class="card" style="margin-top:14px"><h2>Consent required</h2><p>'+esc(p.name)+' must approve your request before you can see their records. Status: '+pstat(p)+'.</p><label for="ap">Patient passcode (the patient types it here to approve in person)</label><input id="ap" type="password" inputmode="numeric" maxlength="6"><button onclick="apprHere()">Patient approves here</button> <button class="alt" onclick="draw()">Check status</button><h3 style="margin-top:14px">Emergency only</h3><select id="bgr"><option>Patient unconscious</option><option>Life-threatening emergency</option><option>Patient unable to consent</option></select><button class="sos" onclick="breakGlass()">Emergency access for 1 hour</button><p class="note">Every emergency access is audited and the patient is notified.</p></div>';p=null}if(v&&!p&&!gate)h+='<div class="alert" style="margin-top:14px">No patient with ID '+esc(v)+'. Check the ID with the patient.</div>';
- if(p)h+='<div class="grid" style="margin-top:14px"><div class="card"><h2>'+esc(p.name)+', '+p.age+'</h2><div class="meta">'+p.id+'</div>'+profLine(p)+'<h3 style="margin-top:12px">Current medicines</h3>'+(meds(p).length?meds(p).map(function(m){return'<div>'+esc(m)+'</div>'}).join(''):'<div class="meta">None recorded</div>')+'<h3 style="margin-top:12px">Steps today</h3><div>'+(p.steps[today()]||0)+'</div></div><div class="card"><h2>Add a record for '+esc(S.hosp)+'</h2><label for="dx">Diagnosis (pick from the list)</label><input id="dx" list="dxl" autocomplete="off" placeholder="e.g. Hypertension"><datalist id="dxl">'+DX.map(function(x){return'<option value="'+x+'">'}).join('')+'</datalist><label for="nt">Notes (free text)</label><textarea id="nt" rows="3"></textarea><h3 style="margin-top:12px">Medicines</h3><label for="mn">Medicine name</label><input id="mn" list="mdl" autocomplete="off" placeholder="e.g. Metformin"><datalist id="mdl">'+DRUGS.map(function(x){return'<option value="'+x+'">'}).join('')+'</datalist><div class="row"><div><label for="ms">Strength</label><input id="ms" placeholder="500 mg"></div><div><label for="mf">Frequency</label><select id="mf"><option value="">Choose</option><option>1-0-0 morning</option><option>0-0-1 night</option><option>1-0-1 morning and night</option><option>1-1-1 three times daily</option><option>SOS as needed</option></select></div><div><label for="mdu">Days</label><input id="mdu" type="number" min="1" max="365"></div></div><button class="alt" onclick="addMed()">Add medicine</button><div id="chips">'+chips()+'</div><button onclick="addRec()">Save record</button><p class="note">Records cannot be edited or deleted by anyone. Corrections are added as new records.</p></div></div><div class="card" style="margin-top:14px"><h2>AI summary</h2>'+summ(p)+'</div><div class="card" style="margin-top:14px"><h2>Medical history across hospitals</h2>'+(p.recs.length?p.recs.slice().reverse().map(function(r){return recHTML(r,r.h==S.hosp)}).join(''):'<div class="meta">No records yet.</div>')+'</div>';
- h+='<div class="card" style="margin-top:14px"><h2>Your activity</h2><div class="log">'+logHTML(function(l){return l.who==S.label})+'</div></div>';$('app').innerHTML=h}
-function look(){draft=[];var id=$('lq').value.trim().toUpperCase();S.view=id;if(db.p[id]){var q=db.p[id];q.reqs=q.reqs||[];if(access(q))log('Viewed history of '+id);else if(!q.reqs.some(function(r){return r.docId==S.id&&r.status=='pending'})){q.reqs.push({docId:S.id,doc:S.label,hosp:S.hosp,t:Date.now(),status:'pending'});save();log('Requested consent from '+id)}}else log('Searched unknown ID '+id);draw()}
-function addRec(){var p=db.p[S.view],dx=$('dx').value.trim();var ok=DX.filter(function(x){return x.toLowerCase()==dx.toLowerCase()})[0];if(!ok){toast('"'+dx+'" is not a recognised diagnosis. Pick one from the suggestions.');return}dx=ok;
- p.recs.push({d:today(),h:S.hosp,doc:S.label,sp:S.spec,dx:dx,nt:$('nt').value.trim(),meds:draft.slice()});save();log('Added record for '+p.id);draft=[];toast('Record saved under '+S.hosp+'. It is now visible to all hospitals.');draw()}
-function draw(){S?(S.role=='patient'?patient():S.role=='family'?family():doctor()):login2()}
-draw();
-(async function(){var p=db.p['UC-100001'];if(p&&!p.ph){p.salt=rs();p.ph=await hash('Care@2026Demo',p.salt);p.cs=await hash('246810',p.salt+'c')}if(!db.docs['TN-48213']){var s=rs();db.docs['TN-48213']={salt:s,ph:await hash('Doctor@2026Demo',s)}}save()})();
-</script><script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js')})</script></body></html>
+
+/* ==================================
+   UniCare - Medical Landing Background
+   ================================== */
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 12% 35%, rgba(139, 225, 220, 0.35), transparent 35%),
+    radial-gradient(ellipse at 88% 65%, rgba(164, 218, 239, 0.38), transparent 40%),
+    linear-gradient(125deg, #e5f7f3 0%, #e9f2fa 55%, #edf0fa 100%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: Figtree, system-ui, sans-serif;
+}
+
+/* Decorative background layer */
+.medical-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.medical-backdrop svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Keep the application above the background */
+header,
+main {
+  position: relative;
+  z-index: 1;
+}
+
+/* Header appearance */
+header {
+  background: linear-gradient(110deg, #238d87, #70b9cf);
+  color: white;
+  box-shadow: 0 3px 14px rgba(33, 110, 115, 0.12);
+}
+
+/* Login card appearance */
+#app > .tabs {
+  margin-top: 0;
+}
+
+#app .card {
+  background: rgba(255, 255, 255, 0.91);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow: 0 12px 35px rgba(45, 113, 123, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Input fields */
+#app input,
+#app select,
+#app textarea {
+  background: rgba(240, 247, 246, 0.92);
+  border: 1px solid #d2e5e3;
+  border-radius: 7px;
+}
+
+/* Buttons */
+#app button {
+  border-radius: 8px;
+}
+
+#app button:not(.alt):not(.sos) {
+  background: linear-gradient(110deg, #278f89, #43aaa4);
+}
+
+#app button.alt {
+  background: #dff2ef;
+  color: #258780;
+}
+
+/* Login tabs */
+#app .tabs button {
+  padding: 11px 18px;
+  border-radius: 8px;
+}
+
+#app .tabs button:not(.alt) {
+  background: #278f89;
+  color: white;
+}
+
+/* Responsive background */
+@media (max-width: 600px) {
+  .medical-backdrop svg {
+    opacity: 0.55;
+  }
+
+  main {
+    padding: 14px;
+  }
+
+  #app .grid {
+    grid-template-columns: 1fr;
+  }
+
+  header {
+    padding: 12px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .medical-backdrop {
+    scroll-behavior: auto;
+  }
+}
+
+/* ===== UniCare Medical Background ===== */
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(
+      ellipse at 12% 35%,
+      rgba(139, 225, 220, 0.35),
+      transparent 35%
+    ),
+    radial-gradient(
+      ellipse at 88% 65%,
+      rgba(164, 218, 239, 0.38),
+      transparent 40%
+    ),
+    linear-gradient(
+      125deg,
+      #e5f7f3 0%,
+      #e9f2fa 55%,
+      #edf0fa 100%
+    );
+  background-attachment: fixed;
+  color: var(--ink);
+}
+
+.medical-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.medical-backdrop svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+header,
+main {
+  position: relative;
+  z-index: 1;
+}
+
+.card {
+  background: rgba(255,255,255,0.91);
+  border: 1px solid rgba(255,255,255,0.8);
+  border-radius: 18px;
+  box-shadow: 0 12px 35px rgba(45,113,123,0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+input,
+select,
+textarea {
+  background: rgba(240,247,246,0.92);
+  border: 1px solid #d2e5e3;
+  border-radius: 7px;
+}
+
+@media(max-width:600px) {
+  .medical-backdrop svg {
+    opacity: 0.55;
+  }
+
+  main {
+    padding: 14px;
+  }
+}
+
+
+</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2c8c86"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png">
+
+</head>
+<body>
+
+<div class="medical-backdrop" aria-hidden="true">
+  <svg viewBox="0 0 1440 900"
+       preserveAspectRatio="xMidYMid slice"
+       xmlns="http://www.w3.org/2000/svg">
+
+    <defs>
+      <linearGradient id="wave1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#63c5bd"/>
+        <stop offset="100%" stop-color="#a1e3dc"/>
+      </linearGradient>
+      <linearGradient id="wave2" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#43aaa7"/>
+        <stop offset="100%" stop-color="#b2e8e2"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Medical cross -->
+    <g fill="#76d0ca" opacity=".25">
+      <rect x="110" y="330" width="180" height="65" rx="12"/>
+      <rect x="167" y="272" width="65" height="180" rx="12"/>
+    </g>
+
+    <!-- Stethoscope -->
+    <g fill="none" stroke="#65c9ca"
+       stroke-width="11" stroke-linecap="round"
+       opacity=".42">
+      <path d="M1195 235 C1130 205 1120 315 1175 360 L1215 405 C1250 445 1300 435 1325 395 L1360 350"/>
+      <path d="M1270 230 C1340 200 1370 280 1330 345"/>
+      <path d="M1215 405 C1210 480 1320 485 1330 410"/>
+      <circle cx="1370" cy="350" r="23"/>
+    </g>
+
+    <!-- Hospital -->
+    <g opacity=".30">
+      <path d="M1110 610 L1240 560 L1380 610 V800 H1110 Z"
+            fill="#b3dce8"/>
+      <g fill="#fff">
+        <rect x="1140" y="630" width="35" height="35" rx="4"/>
+        <rect x="1190" y="630" width="35" height="35" rx="4"/>
+        <rect x="1260" y="630" width="35" height="35" rx="4"/>
+        <rect x="1310" y="630" width="35" height="35" rx="4"/>
+        <rect x="1140" y="690" width="35" height="35" rx="4"/>
+        <rect x="1190" y="690" width="35" height="35" rx="4"/>
+        <rect x="1260" y="690" width="35" height="35" rx="4"/>
+        <rect x="1310" y="690" width="35" height="35" rx="4"/>
+      </g>
+    </g>
+
+    <!-- Flowing waves -->
+    <path d="M0 590 C220 635 300 765 600 805 C920 850 1150 750 1440 690 L1440 900 H0 Z"
+          fill="#b4e9e2" opacity=".58"/>
+
+    <path d="M0 680 C250 620 380 820 700 850 C1010 890 1200 760 1440 820 L1440 900 H0 Z"
+          fill="url(#wave1)" opacity=".65"/>
+
+    <path d="M0 740 C300 700 410 880 760 895 C1070 920 1240 810 1440 855 L1440 900 H0 Z"
+          fill="url(#wave2)" opacity=".72"/>
+
+    <!-- ECG -->
+    <path d="M0 790 H75 L90 790 L100 775 L115 815 L135 745 L155 825 L175 785 L190 790 H220"
+          fill="none" stroke="#eaffff"
+          stroke-width="4"/>
+
+  </svg>
+</div>
+
+
+<div class="medical-backdrop" aria-hidden="true">
+  <svg viewBox="0 0 1440 900"
+       preserveAspectRatio="xMidYMid slice"
+       xmlns="http://www.w3.org/2000/svg">
+
+    <defs>
+      <linearGradient id="wave1" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#63c5bd"/>
+        <stop offset="100%" stop-color="#a1e3dc"/>
+      </linearGradient>
+
+      <linearGradient id="wave2" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#43aaa7"/>
+        <stop offset="100%" stop-color="#b2e8e2"/>
+      </linearGradient>
+
+      <linearGradient id="hospital" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#b3dce8"/>
+        <stop offset="100%" stop-color="#d7eef1"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Soft decorative corner -->
+    <path d="M0 0 H560 Q470 120 0 160 Z"
+          fill="#b6e9e3" opacity=".35"/>
+
+    <!-- Medical cross on the left -->
+    <g fill="#76d0ca" opacity=".25">
+      <rect x="110" y="330" width="180" height="65" rx="12"/>
+      <rect x="167" y="272" width="65" height="180" rx="12"/>
+    </g>
+
+    <!-- Stethoscope on the right -->
+    <g fill="none" stroke="#65c9ca"
+       stroke-width="11" stroke-linecap="round"
+       stroke-linejoin="round" opacity=".42">
+
+      <path d="M1195 235
+               C1130 205 1120 315 1175 360
+               L1215 405
+               C1250 445 1300 435 1325 395
+               L1360 350"/>
+
+      <path d="M1270 230
+               C1340 200 1370 280 1330 345"/>
+
+      <path d="M1215 405 C1210 480 1320 485 1330 410"/>
+      <circle cx="1370" cy="350" r="23"/>
+    </g>
+
+    <!-- Hospital building -->
+    <g opacity=".30">
+      <path d="M1110 610 L1240 560 L1380 610 V800 H1110 Z"
+            fill="url(#hospital)"/>
+
+      <path d="M1240 560 V800"
+            stroke="#91c9d7" stroke-width="5"/>
+
+      <g fill="#ffffff">
+        <rect x="1140" y="630" width="35" height="35" rx="4"/>
+        <rect x="1190" y="630" width="35" height="35" rx="4"/>
+        <rect x="1260" y="630" width="35" height="35" rx="4"/>
+        <rect x="1310" y="630" width="35" height="35" rx="4"/>
+
+        <rect x="1140" y="690" width="35" height="35" rx="4"/>
+        <rect x="1190" y="690" width="35" height="35" rx="4"/>
+        <rect x="1260" y="690" width="35" height="35" rx="4"/>
+        <rect x="1310" y="690" width="35" height="35" rx="4"/>
+      </g>
+
+      <g fill="#64bcb8">
+        <rect x="1218" y="580" width="12" height="45"/>
+        <rect x="1202" y="596" width="44" height="12"/>
+      </g>
+    </g>
+
+    <!-- Bottom flowing waves -->
+    <path d="M0 590
+             C220 635 300 765 600 805
+             C920 850 1150 750 1440 690
+             L1440 900 H0 Z"
+          fill="#b4e9e2" opacity=".58"/>
+
+    <path d="M0 680
+             C250 620 380 820 700 850
+             C1010 890 1200 760 1440 820
+             L1440 900 H0 Z"
+          fill="url(#wave1)" opacity=".65"/>
+
+    <path d="M0 740
+             C300 700 410 880 760 895
+             C1070 920 1240 810 1440 855
+             L1440 900 H0 Z"
+          fill="url(#wave2)" opacity=".72"/>
+
+    <!-- ECG line -->
+    <path d="M0 790 H75
+             L90 790 L100 775 L115 815
+             L135 745 L155 825
+             L175 785 L190 790 H220"
+          fill="none"
+          stroke="#eaffff"
+          stroke-width="4"
+          stroke-linejoin="round"
+          opacity=".8"/>
+
+    <!-- Heart -->
+    <path d="M245 775
+             C220 745 190 770 245 820
+             C300 770 270 745 245 775 Z"
+          fill="none"
+          stroke="#eaffff"
+          stroke-width="5"
+          opacity=".85"/>
+
+  </svg>
+</div>
+
+<header>
+
+    </html>
